@@ -1,0 +1,261 @@
+{
+  "name": "tabd-vscode",
+  "displayName": "Tabd",
+  "description": "Next-edit completion, inline diff suggestions, and multi-file edit propagation powered by tabd",
+  "version": "0.1.0",
+  "publisher": "tabd",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.3.3"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "tabd.accept",
+        "title": "Tabd: Accept Suggestion"
+      },
+      {
+        "command": "tabd.acceptWord",
+        "title": "Tabd: Accept Next Word"
+      },
+      {
+        "command": "tabd.reject",
+        "title": "Tabd: Reject Suggestion"
+      },
+      {
+        "command": "tabd.triggerManual",
+        "title": "Tabd: Trigger Suggestion (Press Twice to Widen)"
+      },
+      {
+        "command": "tabd.acceptPlan",
+        "title": "Tabd: Review & Accept Remaining Plan Steps"
+      },
+      {
+        "command": "tabd.nextPlanStep",
+        "title": "Tabd: Next Plan Step"
+      },
+      {
+        "command": "tabd.showStatus",
+        "title": "Tabd: Show Status"
+      },
+      {
+        "command": "tabd.approveConsent",
+        "title": "Tabd: Approve Backend Egress Consent"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "tabd.accept",
+        "key": "tab",
+        "when": "editorTextFocus && tabd.suggestionVisible && !suggestWidgetVisible && !editorHasMultipleSelections"
+      },
+      {
+        "command": "tabd.acceptWord",
+        "key": "ctrl+right",
+        "mac": "cmd+right",
+        "when": "editorTextFocus && tabd.suggestionVisible"
+      },
+      {
+        "command": "tabd.reject",
+        "key": "escape",
+        "when": "editorTextFocus && tabd.suggestionVisible && !suggestWidgetVisible"
+      },
+      {
+        "command": "tabd.triggerManual",
+        "key": "alt+\\",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "tabd.acceptPlan",
+        "key": "alt+a",
+        "when": "editorTextFocus && tabd.planActive"
+      }
+    ],
+    "configuration": {
+      "title": "Tabd",
+      "properties": {
+        "tabd.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable or disable the Tabd language server and inline edit suggestions."
+        },
+        "tabd.binaryPath": {
+          "type": "string",
+          "default": "tabd",
+          "description": "Path to the tabd binary executable."
+        },
+        "tabd.configPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Optional path to a `tabd.toml` configuration file passed via `--config`. Define named `[models.<name>]` profiles and `[routing]` roles here (see `docs/MODEL_ROUTING.md` and `examples/tabd.claude-haiku.toml`)."
+        },
+        "tabd.routing.fast": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model profile for **fast** (automatic cursor-local edits on typing pause/Enter/jump). **Recommendation:** Lowest latency (<300 ms TTFT) + prompt caching, e.g. `claude-haiku-5-5` (`reasoning_effort = \"low\"`, 100k context) or local `zeta-2.1` / `sweep-next-edit`."
+        },
+        "tabd.routing.speculative": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model profile for **speculative** (background depth-1 follow-up pre-computed right after a suggestion is shown, discarded on reject). **Recommendation:** Ultra-fast & cheap — same as `fast` (e.g. `claude-haiku-5-5` `low`) or a free local model (`qwen2.5-coder:1.5b` / `gemma3:4b`). Falls back to `fast`."
+        },
+        "tabd.routing.fim": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model profile for **fim** (pure insert-at-cursor Fill-in-the-Middle ghost text without surrounding rewrites). **Recommendation:** Tiny, instant FIM model (`qwen2.5-coder:1.5b` via Ollama/llama.cpp `/infill`, Mistral Codestral, or DeepSeek FIM). Leave empty to use `fast`."
+        },
+        "tabd.routing.deep": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model profile for **deep** (default background smart tier; fallback for `plan` and `on_demand`, 1–3 s budget, never replaces an already-visible fast suggestion). **Recommendation:** Higher reasoning & large context, e.g. `claude-haiku-5-5` (`reasoning_effort = \"medium\"` or `\"high\"`, 100k context) or Claude Sonnet."
+        },
+        "tabd.routing.plan": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model profile for **plan** (batched multi-site & cross-file edit propagation after a rename/signature change or double-pressing `Alt+\\`). **Recommendation:** High precision on `NO_EDIT` negatives + large context, e.g. `claude-haiku-5-5` (`reasoning_effort = \"high\"`, 100k context). Falls back to `deep`."
+        },
+        "tabd.routing.onDemand": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model profile for **on_demand** (triggered explicitly with `Alt+\\`; bypasses debounce/filter, widens to enclosing function or selection, allows 512+ output tokens). **Recommendation:** Best code quality you're willing to wait 1–3 s for, e.g. `claude-haiku-5-5` (`reasoning_effort = \"high\"`, 100k context), Sonnet, or GPT-4.1. Falls back to `deep`."
+        },
+        "tabd.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional command-line arguments appended when launching `tabd lsp`."
+        },
+        "tabd.showStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Display Tabd tier, cache hit rate, quota usage, and active plan progress in the status bar."
+        },
+        "tabd.showInlineDiff": {
+          "type": "boolean",
+          "default": true,
+          "description": "Render InlineDiff, Jump, and SafetyFlag decorations using VS Code text editor decorations."
+        },
+        "tabd.autoCloseHeuristic": {
+          "type": "boolean",
+          "default": true,
+          "description": "Detect editor auto-closed brackets and quotes and forward EditorInsertedText signals to tabd."
+        },
+        "tabd.demandWidenWindowMs": {
+          "type": "number",
+          "default": 600,
+          "minimum": 100,
+          "maximum": 3000,
+          "description": "Double-press window (in milliseconds) for `tabd.triggerManual` to escalate to `demandWiden`."
+        },
+        "tabd.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Traces communication between VS Code and the tabd language server."
+        },
+        "tabd.methodNames": {
+          "type": "object",
+          "description": "Configurable LSP method names matching `[protocol.methods]` in tabd configuration.",
+          "default": {
+            "suggest": "tabd/suggest",
+            "context": "tabd/context",
+            "plan": "tabd/plan",
+            "outcome": "tabd/outcome",
+            "status": "tabd/status",
+            "consent": "tabd/consent",
+            "suggestionNotification": "tabd/suggestion",
+            "clearSuggestionNotification": "tabd/clearSuggestion",
+            "planNotification": "tabd/plan",
+            "consentRequiredNotification": "tabd/consentRequired",
+            "statusUpdateNotification": "tabd/statusUpdate"
+          },
+          "properties": {
+            "suggest": {
+              "type": "string",
+              "default": "tabd/suggest",
+              "description": "LSP request method for manual/on-demand suggestions."
+            },
+            "context": {
+              "type": "string",
+              "default": "tabd/context",
+              "description": "LSP notification method for LspClientSignal context updates."
+            },
+            "plan": {
+              "type": "string",
+              "default": "tabd/plan",
+              "description": "LSP request/notification method for edit propagation plans."
+            },
+            "outcome": {
+              "type": "string",
+              "default": "tabd/outcome",
+              "description": "LSP notification method for suggestion outcome reporting."
+            },
+            "status": {
+              "type": "string",
+              "default": "tabd/status",
+              "description": "LSP request method for daemon status snapshots."
+            },
+            "consent": {
+              "type": "string",
+              "default": "tabd/consent",
+              "description": "LSP request/notification method for hosted backend consent decisions."
+            },
+            "suggestionNotification": {
+              "type": "string",
+              "default": "tabd/suggestion",
+              "description": "Server-to-client notification method for pushed suggestions."
+            },
+            "clearSuggestionNotification": {
+              "type": "string",
+              "default": "tabd/clearSuggestion",
+              "description": "Server-to-client notification method to clear visible suggestions."
+            },
+            "planNotification": {
+              "type": "string",
+              "default": "tabd/plan",
+              "description": "Server-to-client notification method for pushed edit propagation plans."
+            },
+            "consentRequiredNotification": {
+              "type": "string",
+              "default": "tabd/consentRequired",
+              "description": "Server-to-client notification method prompting hosted backend egress consent."
+            },
+            "statusUpdateNotification": {
+              "type": "string",
+              "default": "tabd/statusUpdate",
+              "description": "Server-to-client notification method for status bar updates."
+            }
+          }
+        }
+      }
+    }
+  }
+}

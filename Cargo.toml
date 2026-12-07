@@ -1,0 +1,70 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tabd-core",
+    "crates/tabd-backends",
+    "crates/tabd-engine",
+    "crates/tabd-protocol",
+    "crates/tabd-eval",
+    "crates/tabd-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+# Internal workspace crates
+tabd-core = { path = "crates/tabd-core" }
+tabd-backends = { path = "crates/tabd-backends" }
+tabd-engine = { path = "crates/tabd-engine" }
+tabd-protocol = { path = "crates/tabd-protocol" }
+tabd-eval = { path = "crates/tabd-eval" }
+
+# Async runtime & utilities
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+async-trait = "0.1"
+futures-core = "0.3"
+futures-util = "0.3"
+bytes = "1"
+
+# Serialization & configuration
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+# Errors & tracing
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+# Text, diff, file discovery & regex
+ropey = "1"
+similar = "2"
+ignore = "0.4"
+regex = "1"
+globset = "0.4"
+
+# Crypto, time, RNG & IDs
+sha2 = "0.10"
+hex = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
+rand = "0.8"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# Pure-Rust HTTP stack (rustls only, zero OpenSSL/C FFI)
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "http1"] }
+http-body-util = "0.1"
+
+# CLI & paths
+clap = { version = "4", features = ["derive"] }
+dirs = "5"
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1

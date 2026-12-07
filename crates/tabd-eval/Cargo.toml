@@ -1,0 +1,23 @@
+[package]
+name = "tabd-eval"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tabd-core = { workspace = true }
+tabd-backends = { workspace = true }
+tabd-engine = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+futures-util = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+rand = { workspace = true }
+dirs = { workspace = true }
+similar = { workspace = true }

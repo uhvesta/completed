@@ -1,0 +1,63 @@
+# Tabd multi-model configuration using Claude Haiku 5.5 (`low` + `high`, 100k context)
+# plus a local Ollama FIM fallback and per-language override.
+#
+# Credential options (resolved in priority order):
+#   1. External credential helper (`api_key_command`), e.g. recommended when logged in via `ant auth login`:
+#        api_key_command = ["ant", "auth", "print-credentials", "--access-token"]
+#      (Note: Anthropic automatically sends `Authorization: Bearer <token>` when `api_key_command` is used,
+#       or set `auth_scheme = "bearer"` / `auth_scheme = "x-api-key"` explicitly.)
+#   2. OS keychain (`api_key_keychain = "anthropic"`), populated with:
+#        tabd secret set anthropic
+#   3. Environment variable (`api_key_env = "ANTHROPIC_API_KEY"`):
+#        export ANTHROPIC_API_KEY="sk-ant-..."
+
+backend_preset = "hosted-fast"
+trigger_preset = "balanced"
+local_only = false
+
+[models.haiku_low]
+adapter = "anthropic"
+model = "claude-haiku-5-5"
+format = "marker-chat"
+reasoning_effort = "low"
+context_tokens = 100000
+# Recommended when logged into `ant auth login` (sends Bearer token):
+# api_key_command = ["ant", "auth", "print-credentials", "--access-token"]
+# Or store in OS keychain via `tabd secret set anthropic`:
+# api_key_keychain = "anthropic"
+api_key_env = "ANTHROPIC_API_KEY"
+# Optional custom per-million-token USD pricing override (built-in defaults apply automatically):
+# [models.haiku_low.pricing]
+# input_per_million_usd = 1.00
+# cached_input_per_million_usd = 0.10
+# cache_write_per_million_usd = 1.25
+# output_per_million_usd = 5.00
+
+[models.haiku_high]
+adapter = "anthropic"
+model = "claude-haiku-5-5"
+format = "marker-chat"
+reasoning_effort = "high"
+context_tokens = 100000
+# api_key_command = ["ant", "auth", "print-credentials", "--access-token"]
+# api_key_keychain = "anthropic"
+api_key_env = "ANTHROPIC_API_KEY"
+
+[models.local_fast]
+adapter = "ollama"
+model = "qwen2.5-coder:1.5b"
+format = "fim"
+base_url = "http://127.0.0.1:11434"
+
+[routing]
+fast = "haiku_low"
+speculative = "haiku_low"
+deep = "haiku_high"
+plan = "haiku_high"
+on_demand = "haiku_high"
+fim = "local_fast"
+
+[[overrides]]
+language = "markdown"
+fast_model = "local_fast"
+plan_enabled = false
