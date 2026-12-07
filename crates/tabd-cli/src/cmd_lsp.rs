@@ -51,8 +51,12 @@ pub async fn run(args: LspArgs) -> Result<i32, CliError> {
     init_tracing(args.log_file.as_deref())?;
 
     let workspace_root = resolve_workspace_root(args.workspace.as_deref());
-    let (config, config_source) =
+    let (mut config, config_source) =
         load_lsp_config(workspace_root.as_deref(), args.config.as_deref())?;
+    if config.security.consent_store_path.is_none() {
+        config.security.consent_store_path =
+            dirs::data_local_dir().map(|d| d.join("tabd").join("consent.json"));
+    }
     config.validate()?;
 
     tracing::info!(

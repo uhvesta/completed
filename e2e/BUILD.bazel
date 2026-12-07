@@ -1,0 +1,30 @@
+load("//e2e:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "local_llm_e2e.py",
+    "run_local_llm_e2e.sh",
+    "sh_test.bzl",
+])
+
+sh_test(
+    name = "local_llm_e2e_test",
+    size = "medium",
+    srcs = ["run_local_llm_e2e.sh"],
+    data = ["local_llm_e2e.py"],
+    args = ["--backend", "ollama"],
+    tags = [
+        "local",
+        "external",
+    ],
+)
+
+sh_test(
+    name = "mock_lsp_e2e_test",
+    size = "small",
+    srcs = ["run_local_llm_e2e.sh"],
+    data = ["local_llm_e2e.py"],
+    args = ["--backend", "mock"],
+    tags = ["local"],
+)

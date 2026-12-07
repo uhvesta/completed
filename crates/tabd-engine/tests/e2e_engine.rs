@@ -460,6 +460,7 @@ async fn e2e_quota_cap_transitions_to_cache_only_and_consent_blocks_hosted() {
     let trace_sink = Arc::new(MemoryTraceSink::default());
 
     let mut cfg = mock_config(TriggerPreset::Eager, false);
+    cfg.security.require_egress_consent = true;
     cfg.fast.as_mut().unwrap().requests_per_hour = Some(1);
 
     let mut engine = TabdEngine::new(
@@ -560,6 +561,7 @@ async fn e2e_hosted_backend_requires_consent_then_succeeds_after_approve() {
 
     let mut cfg = mock_config(TriggerPreset::Eager, false);
     cfg.local_only = false;
+    cfg.security.require_egress_consent = true;
 
     let mut engine = TabdEngine::new(
         cfg,
@@ -571,6 +573,7 @@ async fn e2e_hosted_backend_requires_consent_then_succeeds_after_approve() {
     )
     .unwrap();
     engine.set_position_encoding(PositionEncoding::Utf8);
+    assert!(!engine.status_snapshot().consent_approved);
 
     let uri = DocumentUri::from("file:///hosted.rs");
     engine
@@ -602,8 +605,62 @@ async fn e2e_hosted_backend_requires_consent_then_succeeds_after_approve() {
     engine
         .approve_consent("hosted-mock", "https://api.hosted-test.example/v1")
         .unwrap();
+    assert!(engine.status_snapshot().consent_approved);
     let allowed = engine.request_suggest(uri, true).await.unwrap();
     assert!(allowed.iter().any(|e| matches!(e, EngineEvent::Suggestion(_))));
+    assert_eq!(inner.request_count(), 1);
+}
+
+#[tokio::test]
+async fn e2e_hosted_backend_works_without_consent_by_default() {
+    let vclock = Arc::new(VirtualClock::new(10_000));
+    let inner = Arc::new(MockBackend::with_virtual_clock(
+        MockProfile::Fast,
+        22,
+        vclock.clone(),
+    ));
+    let hosted: Arc<dyn BackendAdapter> = Arc::new(HostedMockAdapter(inner.clone()));
+    let trace_sink = Arc::new(MemoryTraceSink::default());
+
+    let mut cfg = mock_config(TriggerPreset::Eager, false);
+    cfg.local_only = false;
+    assert!(!cfg.security.require_egress_consent);
+
+    let mut engine = TabdEngine::new(
+        cfg,
+        vclock,
+        Some(hosted),
+        None,
+        trace_sink,
+        None,
+    )
+    .unwrap();
+    engine.set_position_encoding(PositionEncoding::Utf8);
+    assert!(engine.status_snapshot().consent_approved);
+
+    let uri = DocumentUri::from("file:///hosted_default.rs");
+    engine
+        .did_open(uri.clone(), None, "rust", 1, "fn h() {\n    let v = 1;\n}\n")
+        .await
+        .unwrap();
+
+    inner.push_queued_response(MockScriptedResponse::text(
+        "<span id=\"1\">\nfn h() {\n    let v = 25;\n}\n</span>",
+    ));
+    let events = engine
+        .did_change(
+            uri,
+            2,
+            Some((LineCol::new(1, 12), LineCol::new(1, 13))),
+            "2",
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(!events
+        .iter()
+        .any(|e| matches!(e, EngineEvent::ConsentRequired { .. })));
+    assert!(events.iter().any(|e| matches!(e, EngineEvent::Suggestion(_))));
     assert_eq!(inner.request_count(), 1);
 }
 

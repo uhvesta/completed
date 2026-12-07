@@ -1305,7 +1305,8 @@ impl TabdEngine {
             .iter()
             .fold(0u64, |acc, q| acc.saturating_add(q.session_output_tokens));
 
-        let consent_approved = self.config.local_only
+        let consent_approved = !self.config.security.require_egress_consent
+            || self.config.local_only
             || [fast_backend.as_ref(), deep_backend.as_ref()]
                 .into_iter()
                 .flatten()
@@ -1600,6 +1601,7 @@ impl TabdEngine {
             check_dispatch_gate(
                 backend.as_ref(),
                 self.config.local_only,
+                self.config.security.require_egress_consent,
                 &self.workspace_hash,
                 &self.consent,
                 &self.quota,
@@ -1885,6 +1887,7 @@ impl TabdEngine {
         match check_dispatch_gate(
             backend.as_ref(),
             self.config.local_only,
+            self.config.security.require_egress_consent,
             &self.workspace_hash,
             &self.consent,
             &self.quota,

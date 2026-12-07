@@ -324,6 +324,8 @@ pub struct SecurityConfig {
     pub default_requests_per_hour: Option<u32>,
     pub default_tokens_per_day: Option<u64>,
     pub consent_store_path: Option<PathBuf>,
+    #[serde(default)]
+    pub require_egress_consent: bool,
 }
 
 impl Default for SecurityConfig {
@@ -334,6 +336,7 @@ impl Default for SecurityConfig {
             default_requests_per_hour: Some(600),
             default_tokens_per_day: Some(2_000_000),
             consent_store_path: None,
+            require_egress_consent: false,
         }
     }
 }

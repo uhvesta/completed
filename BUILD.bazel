@@ -1,0 +1,30 @@
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "Cargo.toml",
+    "Cargo.lock",
+    "MODULE.bazel",
+])
+
+filegroup(
+    name = "tabd_sources",
+    srcs = glob(
+        [
+            "Cargo.toml",
+            "Cargo.lock",
+            "crates/**/*.rs",
+            "crates/**/*.toml",
+        ],
+        allow_empty = True,
+    ),
+)
+
+test_suite(
+    name = "e2e_mock",
+    tests = ["//e2e:mock_lsp_e2e_test"],
+)
+
+test_suite(
+    name = "e2e_local_llm",
+    tests = ["//e2e:local_llm_e2e_test"],
+)

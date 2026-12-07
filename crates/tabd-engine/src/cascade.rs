@@ -37,6 +37,7 @@ pub enum DispatchGate {
 pub fn check_dispatch_gate(
     backend: &dyn BackendAdapter,
     local_only: bool,
+    require_egress_consent: bool,
     workspace_hash: &str,
     consent: &ConsentStore,
     quota: &QuotaTracker,
@@ -48,7 +49,10 @@ pub fn check_dispatch_gate(
         };
     }
 
-    if !backend.is_local() && !consent.is_approved(workspace_hash, backend.id(), endpoint) {
+    if require_egress_consent
+        && !backend.is_local()
+        && !consent.is_approved(workspace_hash, backend.id(), endpoint)
+    {
         return DispatchGate::ConsentRequired {
             backend_id: backend.id().to_owned(),
             endpoint: endpoint.to_owned(),
@@ -325,7 +329,7 @@ pub fn effective_max_tokens(
     if is_manual_or_widen || tier == ModelTier::Deep {
         caps.max_output_tokens.max(512)
     } else {
-        caps.max_output_tokens.clamp(1, 160)
+        caps.max_output_tokens.clamp(1, 320)
     }
 }
 
