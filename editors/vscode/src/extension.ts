@@ -5,7 +5,6 @@ import {
   RevealOutputChannelOn,
   ServerOptions,
   State,
-  TransportKind,
 } from 'vscode-languageclient/node';
 import { registerCommands, TabdController } from './commands';
 import { DiffRenderer } from './diffRenderer';
@@ -296,6 +295,10 @@ class TabdExtensionController implements TabdController, vscode.Disposable {
     const extraArgs = cfg.get<string[]>('extraArgs', []);
 
     const args: string[] = ['lsp'];
+    const firstFolder = vscode.workspace.workspaceFolders?.[0];
+    if (firstFolder && firstFolder.uri.scheme === 'file') {
+      args.push('--workspace', firstFolder.uri.fsPath);
+    }
     if (configPath.length > 0) {
       args.push('--config', configPath);
     }
@@ -309,12 +312,10 @@ class TabdExtensionController implements TabdController, vscode.Disposable {
       run: {
         command: binaryPath,
         args,
-        transport: TransportKind.stdio,
       },
       debug: {
         command: binaryPath,
         args,
-        transport: TransportKind.stdio,
       },
     };
 
@@ -336,6 +337,11 @@ class TabdExtensionController implements TabdController, vscode.Disposable {
     );
 
     this.registerServerNotificationHandlers(client);
+    this.disposables.push(
+      client.onDidChangeState(() => {
+        this.updateStatusBar();
+      }),
+    );
     this.client = client;
 
     try {

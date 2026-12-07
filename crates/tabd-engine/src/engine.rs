@@ -290,6 +290,10 @@ impl TabdEngine {
         self
     }
 
+    pub fn set_workspace_index(&mut self, index: Bm25Index) {
+        self.context_engine.set_workspace_index(Some(index));
+    }
+
     pub fn with_scope_resolver(mut self, resolver: Box<dyn ScopeResolver>) -> Self {
         self.scope_resolver = resolver;
         self

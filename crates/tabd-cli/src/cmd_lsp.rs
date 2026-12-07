@@ -41,6 +41,10 @@ pub struct LspArgs {
     /// Write daemon logs to this file instead of stderr (never stdout).
     #[arg(long)]
     pub log_file: Option<PathBuf>,
+
+    /// Compatibility flag passed by LSP clients such as vscode-languageclient (stdio is always used).
+    #[arg(long, hide = true)]
+    pub stdio: bool,
 }
 
 pub async fn run(args: LspArgs) -> Result<i32, CliError> {
@@ -90,7 +94,7 @@ pub async fn run(args: LspArgs) -> Result<i32, CliError> {
         }
     }
 
-    let mut engine = TabdEngine::new(
+    let engine = TabdEngine::new(
         config.clone(),
         clock.clone(),
         fast_backend.clone(),
@@ -100,20 +104,36 @@ pub async fn run(args: LspArgs) -> Result<i32, CliError> {
     )?
     .with_named_models(named_models.clone());
 
+    let engine = Arc::new(Mutex::new(engine));
+
     if config.context.workspace_index_enabled {
-        if let Some(ws) = workspace_root.as_deref().filter(|p| p.is_dir()) {
-            let ignore = IgnorePolicy::new(
-                Some(ws),
-                &config.security.extra_ignore_globs,
-                config.security.max_file_bytes,
-            )?;
-            let index = Bm25Index::build_from_workspace(ws, &ignore);
-            tracing::debug!(chunks = index.chunk_count(), "built workspace BM25 index");
-            engine = engine.with_workspace_index(index);
+        if let Some(ws) = workspace_root.clone().filter(|p| p.is_dir()) {
+            let is_root_or_home =
+                ws.parent().is_none() || dirs::home_dir().as_deref() == Some(ws.as_path());
+            if !is_root_or_home {
+                let extra_globs = config.security.extra_ignore_globs.clone();
+                let max_bytes = config.security.max_file_bytes;
+                let engine_for_idx = engine.clone();
+                tokio::spawn(async move {
+                    let built = tokio::task::spawn_blocking(move || {
+                        let ignore = IgnorePolicy::new(Some(&ws), &extra_globs, max_bytes).ok()?;
+                        Some(Bm25Index::build_from_workspace(&ws, &ignore))
+                    })
+                    .await
+                    .ok()
+                    .flatten();
+                    if let Some(index) = built {
+                        tracing::debug!(
+                            chunks = index.chunk_count(),
+                            "built workspace BM25 index in background"
+                        );
+                        let mut guard = engine_for_idx.lock().await;
+                        guard.set_workspace_index(index);
+                    }
+                });
+            }
         }
     }
-
-    let engine = Arc::new(Mutex::new(engine));
 
     #[cfg(unix)]
     let ipc_cancel = CancellationToken::new();
