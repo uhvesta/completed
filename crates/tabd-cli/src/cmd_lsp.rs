@@ -64,14 +64,28 @@ pub async fn run(args: LspArgs) -> Result<i32, CliError> {
 
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
 
-    let fast_backend = build_tier_adapter(&config, "fast", config.fast.as_ref(), &clock)?;
-    let deep_backend = build_tier_adapter(&config, "deep", config.deep.as_ref(), &clock)?;
     let mut named_models = HashMap::new();
     for (name, model_cfg) in &config.models {
         let adapter = build_adapter(model_cfg, clock.clone())?;
         enforce_local_only(&config, &format!("models.{name}"), adapter.as_ref())?;
         named_models.insert(name.clone(), adapter);
     }
+    let fast_backend = if let Some(name) = config.routing.fast.as_deref() {
+        named_models.get(name).cloned()
+    } else {
+        build_tier_adapter(&config, "fast", config.fast.as_ref(), &clock)?
+    };
+    let deep_backend = if let Some(name) = config
+        .routing
+        .deep
+        .as_deref()
+        .or(config.routing.on_demand.as_deref())
+        .or(config.routing.plan.as_deref())
+    {
+        named_models.get(name).cloned()
+    } else {
+        build_tier_adapter(&config, "deep", config.deep.as_ref(), &clock)?
+    };
 
     let trace_log = Arc::new(JsonlTraceLog::from_config(
         &config,

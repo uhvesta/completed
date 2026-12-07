@@ -1254,13 +1254,13 @@ impl TabdEngine {
 
     /// Returns a live [`StatusSnapshot`] for `tabd status` and LSP notifications.
     pub fn status_snapshot(&self) -> StatusSnapshot {
-        let fast_ref = self.fast_backend.as_ref().or_else(|| {
-            self.config
-                .routing
-                .fast
-                .as_deref()
-                .and_then(|name| self.models.get(name))
-        });
+        let fast_ref = self
+            .config
+            .routing
+            .fast
+            .as_deref()
+            .and_then(|name| self.models.get(name))
+            .or(self.fast_backend.as_ref());
         let fast_backend = fast_ref.map(|b| {
             let snap = self.quota.snapshot(b.id());
             BackendStatus {
@@ -1271,15 +1271,15 @@ impl TabdEngine {
                 quota: snap,
             }
         });
-        let deep_ref = self.deep_backend.as_ref().or_else(|| {
-            self.config
-                .routing
-                .deep
-                .as_deref()
-                .or(self.config.routing.on_demand.as_deref())
-                .or(self.config.routing.plan.as_deref())
-                .and_then(|name| self.models.get(name))
-        });
+        let deep_ref = self
+            .config
+            .routing
+            .deep
+            .as_deref()
+            .or(self.config.routing.on_demand.as_deref())
+            .or(self.config.routing.plan.as_deref())
+            .and_then(|name| self.models.get(name))
+            .or(self.deep_backend.as_ref());
         let deep_backend = deep_ref.map(|b| {
             let snap = self.quota.snapshot(b.id());
             BackendStatus {
