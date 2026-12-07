@@ -18,6 +18,8 @@ import {
   getMethodNames,
   LspClientSignal,
   MethodNames,
+  normalizeWirePlan,
+  normalizeWireSuggestion,
   PlanActionKind,
   PlanId,
   StatusSnapshot,
@@ -202,11 +204,25 @@ class TabdExtensionController implements TabdController, vscode.Disposable {
       return null;
     }
     try {
-      const response = await this.client.sendRequest<SuggestResponse | null>(
+      const raw = await this.client.sendRequest<unknown>(
         this.methodNames.suggest,
         params,
       );
-      return response ?? null;
+      if (raw == null) {
+        return { suggestion: null, no_edit: true };
+      }
+      const direct = normalizeWireSuggestion(raw);
+      if (direct) {
+        return { suggestion: direct, no_edit: false };
+      }
+      const wrapped = raw as SuggestResponse;
+      const inner = wrapped.suggestion
+        ? normalizeWireSuggestion(wrapped.suggestion)
+        : null;
+      return {
+        suggestion: inner,
+        no_edit: wrapped.no_edit ?? inner === null,
+      };
     } catch (err) {
       this.logError(`Request ${this.methodNames.suggest} failed`, err);
       return null;
@@ -378,8 +394,11 @@ class TabdExtensionController implements TabdController, vscode.Disposable {
   private registerServerNotificationHandlers(client: LanguageClient): void {
     client.onNotification(
       this.methodNames.suggestionNotification,
-      (params: WireSuggestion) => {
-        void this.presentSuggestion(params);
+      (params: unknown) => {
+        const normalized = normalizeWireSuggestion(params);
+        if (normalized) {
+          void this.presentSuggestion(normalized);
+        }
       },
     );
 
@@ -392,8 +411,11 @@ class TabdExtensionController implements TabdController, vscode.Disposable {
       },
     );
 
-    client.onNotification(this.methodNames.planNotification, (plan: WirePlan) => {
-      this.planView.setPlan(plan);
+    client.onNotification(this.methodNames.planNotification, (rawPlan: unknown) => {
+      const normalized = normalizeWirePlan(rawPlan);
+      if (normalized) {
+        this.planView.setPlan(normalized);
+      }
     });
 
     client.onNotification(

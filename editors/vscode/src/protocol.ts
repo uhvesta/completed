@@ -313,6 +313,58 @@ function nonEmptyOr(value: string | undefined, fallback: string): string {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : fallback;
 }
 
+export function normalizeLineColRange(
+  raw: [LineCol, LineCol] | { start: LineCol; end: LineCol },
+): [LineCol, LineCol] {
+  if (Array.isArray(raw)) {
+    return [raw[0], raw[1]];
+  }
+  return [raw.start, raw.end];
+}
+
+export function normalizeWireSuggestion(raw: unknown): WireSuggestion | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj['id'] !== 'number' || !Array.isArray(obj['patches'])) {
+    return null;
+  }
+  const patches: WirePatch[] = (obj['patches'] as Array<Record<string, unknown>>).map(
+    (p) => ({
+      range: normalizeLineColRange(
+        p['range'] as [LineCol, LineCol] | { start: LineCol; end: LineCol },
+      ),
+      old_text: String(p['old_text'] ?? ''),
+      new_text: String(p['new_text'] ?? ''),
+      word_segments: Array.isArray(p['word_segments'])
+        ? (p['word_segments'] as string[])
+        : [],
+    }),
+  );
+  return {
+    ...(obj as unknown as WireSuggestion),
+    patches,
+  };
+}
+
+export function normalizeWirePlan(raw: unknown): WirePlan | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const plan = raw as WirePlan & { steps?: Array<WirePlanStep & { suggestion: unknown }> };
+  if (!Array.isArray(plan.steps)) {
+    return null;
+  }
+  return {
+    ...plan,
+    steps: plan.steps.map((step) => ({
+      ...step,
+      suggestion: normalizeWireSuggestion(step.suggestion) ?? step.suggestion,
+    })),
+  };
+}
+
 export function toLineCol(pos: vscode.Position): LineCol {
   return { line: pos.line, col: pos.character };
 }
