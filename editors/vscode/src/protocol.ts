@@ -159,30 +159,48 @@ export interface ConsentRequiredParams {
 }
 
 export interface QuotaSnapshotDto {
-  requests_used_hour: number;
-  requests_limit_hour?: number | null;
-  tokens_used_day: number;
-  tokens_limit_day?: number | null;
+  backend_id: string;
+  requests_in_last_hour: number;
+  requests_per_hour_limit?: number | null;
+  tokens_today: number;
+  tokens_per_day_limit?: number | null;
+  billing_units_today?: number;
+  session_cost_usd?: number;
+  session_cache_savings_usd?: number;
+  daily_cost_usd?: number;
+  session_input_tokens?: number;
+  session_cached_input_tokens?: number;
+  session_cache_write_tokens?: number;
+  session_output_tokens?: number;
   cache_only: boolean;
 }
 
-export interface ActivePlanSummary {
-  plan_id: PlanId;
-  current_step: number;
-  total_steps: number;
+export interface BackendStatusDto {
+  id: string;
+  endpoint: string;
+  is_local: boolean;
+  cache_only: boolean;
+  quota: QuotaSnapshotDto;
 }
 
 export interface StatusSnapshot {
-  active_tier: ModelTier | 'CacheOnly';
-  backend_id?: string | null;
-  model?: string | null;
-  latency_p50_ms?: number | null;
-  latency_p90_ms?: number | null;
-  cache_hit_rate?: number | null;
-  quota?: QuotaSnapshotDto | null;
-  consent_approved: boolean;
+  session_id: string;
+  workspace_hash: string;
   local_only: boolean;
-  active_plan?: ActivePlanSummary | null;
+  consent_approved: boolean;
+  trigger_preset: string;
+  active_uri?: DocumentUri | null;
+  has_active_suggestion: boolean;
+  active_plan_id?: PlanId | null;
+  cache_hits: number;
+  total_requests: number;
+  session_cost_usd: number;
+  session_cache_savings_usd: number;
+  total_input_tokens: number;
+  total_cached_input_tokens: number;
+  total_output_tokens: number;
+  fast_backend?: BackendStatusDto | null;
+  deep_backend?: BackendStatusDto | null;
 }
 
 /**

@@ -278,47 +278,46 @@ async function handleShowStatus(controller: TabdController): Promise<void> {
     return;
   }
 
+  const fast = status.fast_backend ?? null;
+  const deep = status.deep_backend ?? null;
+  const primary = fast ?? deep;
+  const totalShown = status.cache_hits + status.total_requests;
+  const cachePct =
+    totalShown > 0 ? Math.round((status.cache_hits / totalShown) * 100) : 0;
+
   const lines: string[] = [
-    `Active Tier: ${status.active_tier}`,
-    `Backend: ${status.backend_id ?? 'none'} (${status.model ?? 'n/a'})`,
+    `Fast Backend: ${fast ? `${fast.id} (${fast.endpoint})` : 'none'}`,
+    `Deep Backend: ${deep ? `${deep.id} (${deep.endpoint})` : 'none'}`,
+    `Trigger Preset: ${status.trigger_preset}`,
     `Mode: ${status.local_only ? 'Local-only' : 'Hosted allowed'}`,
     `Consent: ${status.local_only ? 'N/A (local)' : status.consent_approved ? 'Approved' : 'Pending approval'}`,
+    `Cache Hits: ${status.cache_hits} / ${totalShown} (${cachePct}%)`,
+    `Session Tokens: in=${status.total_input_tokens} (cached=${status.total_cached_input_tokens}), out=${status.total_output_tokens}`,
+    `Session Spend: $${status.session_cost_usd.toFixed(4)} (cache savings: $${status.session_cache_savings_usd.toFixed(4)})`,
   ];
 
-  if (status.latency_p50_ms != null || status.latency_p90_ms != null) {
+  if (primary?.quota) {
+    const reqLimit = primary.quota.requests_per_hour_limit ?? '∞';
+    const tokLimit = primary.quota.tokens_per_day_limit ?? '∞';
     lines.push(
-      `Latency: p50=${status.latency_p50_ms ?? '-'}ms, p90=${status.latency_p90_ms ?? '-'}ms`,
+      `Quota (${primary.id}): ${primary.quota.requests_in_last_hour}/${reqLimit} req/hr · ${primary.quota.tokens_today}/${tokLimit} tok/day${primary.quota.cache_only ? ' [CACHE-ONLY]' : ''}`,
     );
   }
-  if (status.cache_hit_rate != null) {
-    const pct = Math.round(
-      status.cache_hit_rate <= 1 ? status.cache_hit_rate * 100 : status.cache_hit_rate,
-    );
-    lines.push(`Cache Hit Rate: ${pct}%`);
-  }
-  if (status.quota) {
-    const reqLimit = status.quota.requests_limit_hour ?? '∞';
-    const tokLimit = status.quota.tokens_limit_day ?? '∞';
-    lines.push(
-      `Quota: ${status.quota.requests_used_hour}/${reqLimit} req/hr · ${status.quota.tokens_used_day}/${tokLimit} tok/day${status.quota.cache_only ? ' [CACHE-ONLY]' : ''}`,
-    );
-  }
-  if (status.active_plan) {
-    lines.push(
-      `Active Plan: #${status.active_plan.plan_id} (step ${status.active_plan.current_step + 1}/${status.active_plan.total_steps})`,
-    );
+  if (status.active_plan_id != null) {
+    lines.push(`Active Plan: #${status.active_plan_id}`);
   }
 
   const actions: string[] = [];
   if (!status.local_only && !status.consent_approved) {
     actions.push('Approve Consent');
   }
-  if (status.active_plan) {
+  if (status.active_plan_id != null) {
     actions.push('Review Plan');
   }
 
+  const titleLabel = primary ? primary.id : 'Ready';
   const selected = await vscode.window.showInformationMessage(
-    `Tabd Status (${status.active_tier})`,
+    `Tabd Status (${titleLabel})`,
     { modal: true, detail: lines.join('\n') },
     ...actions,
   );

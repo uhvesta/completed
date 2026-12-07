@@ -234,13 +234,30 @@ class TabdExtensionController implements TabdController, vscode.Disposable {
   }
 
   public async promptConsent(): Promise<void> {
-    if (!this.pendingConsent) {
+    if (this.pendingConsent) {
+      await this.showConsentModal(this.pendingConsent);
+      return;
+    }
+    const status = await this.requestStatus();
+    const hostedBackend =
+      (status?.fast_backend && !status.fast_backend.is_local
+        ? status.fast_backend
+        : null) ??
+      (status?.deep_backend && !status.deep_backend.is_local
+        ? status.deep_backend
+        : null);
+    if (!hostedBackend) {
       void vscode.window.showInformationMessage(
-        'Tabd: No pending hosted backend consent requests.',
+        'Tabd: No hosted backend requires consent.',
       );
       return;
     }
-    await this.showConsentModal(this.pendingConsent);
+    await this.showConsentModal({
+      backend_id: hostedBackend.id,
+      endpoint: hostedBackend.endpoint,
+      summary:
+        'Tabd will send the active editable window, recent edit history, nearby diagnostics, and non-ignored context snippets to this hosted backend.',
+    });
   }
 
   public sendPlanAction(planId: PlanId, action: PlanActionKind): void {
@@ -449,7 +466,13 @@ class TabdExtensionController implements TabdController, vscode.Disposable {
       return;
     }
     try {
-      await this.client.sendRequest(this.methodNames.consent, decision);
+      const updated = await this.client.sendRequest<StatusSnapshot | null>(
+        this.methodNames.consent,
+        decision,
+      );
+      if (updated) {
+        this.lastStatus = updated;
+      }
     } catch {
       try {
         await this.client.sendNotification(this.methodNames.consent, decision);
@@ -574,55 +597,59 @@ class TabdExtensionController implements TabdController, vscode.Disposable {
       return;
     }
 
-    const parts: string[] = [];
-    const tierIcon = status.active_tier === 'CacheOnly' ? '$(shield)' : '$(sparkle)';
-    parts.push(`${tierIcon} Tabd: ${status.active_tier}`);
+    const fast = status.fast_backend ?? null;
+    const deep = status.deep_backend ?? null;
+    const primary = fast ?? deep;
+    const isCacheOnly = primary?.cache_only ?? false;
+    const tierLabel = isCacheOnly
+      ? 'CacheOnly'
+      : primary
+        ? primary.id
+        : 'Ready';
 
-    if (status.cache_hit_rate != null) {
-      const pct = Math.round(
-        status.cache_hit_rate <= 1 ? status.cache_hit_rate * 100 : status.cache_hit_rate,
-      );
+    const parts: string[] = [];
+    const tierIcon = isCacheOnly ? '$(shield)' : '$(sparkle)';
+    parts.push(`${tierIcon} Tabd: ${tierLabel}`);
+
+    const totalShown = status.cache_hits + status.total_requests;
+    if (totalShown > 0) {
+      const pct = Math.round((status.cache_hits / totalShown) * 100);
       parts.push(`${pct}% cache`);
     }
 
-    if (status.quota) {
-      const limit = status.quota.requests_limit_hour;
+    if (primary?.quota) {
+      const limit = primary.quota.requests_per_hour_limit;
       parts.push(
         limit != null
-          ? `${status.quota.requests_used_hour}/${limit} req`
-          : `${status.quota.requests_used_hour} req`,
+          ? `${primary.quota.requests_in_last_hour}/${limit} req`
+          : `${primary.quota.requests_in_last_hour} req`,
       );
+    }
+
+    if (status.session_cost_usd > 0) {
+      parts.push(`$${status.session_cost_usd.toFixed(4)}`);
     }
 
     const remainingPlan = this.planView.getRemainingSteps();
     const activePlan = this.planView.getPlan();
     if (remainingPlan.length > 0 && activePlan) {
       parts.push(`Plan ${activePlan.cursor_idx + 1}/${activePlan.steps.length}`);
-    } else if (status.active_plan) {
-      parts.push(
-        `Plan ${status.active_plan.current_step + 1}/${status.active_plan.total_steps}`,
-      );
+    } else if (status.active_plan_id != null) {
+      parts.push(`Plan #${status.active_plan_id}`);
     }
 
     this.statusBarItem.text = parts.join(' · ');
 
     const tooltipLines: string[] = [
-      `Tier: ${status.active_tier}${status.model ? ` (${status.model})` : ''}`,
+      `Fast: ${fast ? `${fast.id} (${fast.endpoint})` : 'none'}`,
+      `Deep: ${deep ? `${deep.id} (${deep.endpoint})` : 'none'}`,
+      `Trigger: ${status.trigger_preset}`,
+      `Tokens (session): in=${status.total_input_tokens} (cached=${status.total_cached_input_tokens}), out=${status.total_output_tokens}`,
+      `Spend (session): $${status.session_cost_usd.toFixed(4)} (saved $${status.session_cache_savings_usd.toFixed(4)} via cache)`,
     ];
-    if (status.latency_p50_ms != null || status.latency_p90_ms != null) {
+    if (primary?.quota) {
       tooltipLines.push(
-        `Latency: p50 ${status.latency_p50_ms ?? '-'}ms / p90 ${status.latency_p90_ms ?? '-'}ms`,
-      );
-    }
-    if (status.cache_hit_rate != null) {
-      const pct = Math.round(
-        status.cache_hit_rate <= 1 ? status.cache_hit_rate * 100 : status.cache_hit_rate,
-      );
-      tooltipLines.push(`Cache hit rate: ${pct}%`);
-    }
-    if (status.quota) {
-      tooltipLines.push(
-        `Tokens today: ${status.quota.tokens_used_day}${status.quota.tokens_limit_day != null ? ` / ${status.quota.tokens_limit_day}` : ''}`,
+        `Tokens today: ${primary.quota.tokens_today}${primary.quota.tokens_per_day_limit != null ? ` / ${primary.quota.tokens_per_day_limit}` : ''}`,
       );
     }
     tooltipLines.push('Click for detailed Tabd status.');

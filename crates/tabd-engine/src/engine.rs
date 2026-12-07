@@ -122,6 +122,8 @@ pub struct StatusSnapshot {
     pub session_id: String,
     pub workspace_hash: String,
     pub local_only: bool,
+    #[serde(default)]
+    pub consent_approved: bool,
     pub trigger_preset: TriggerPreset,
     pub active_uri: Option<DocumentUri>,
     pub has_active_suggestion: bool,
@@ -1303,10 +1305,21 @@ impl TabdEngine {
             .iter()
             .fold(0u64, |acc, q| acc.saturating_add(q.session_output_tokens));
 
+        let consent_approved = self.config.local_only
+            || [fast_backend.as_ref(), deep_backend.as_ref()]
+                .into_iter()
+                .flatten()
+                .filter(|b| !b.is_local)
+                .all(|b| {
+                    self.consent
+                        .is_approved(&self.workspace_hash, &b.id, &b.endpoint)
+                });
+
         StatusSnapshot {
             session_id: self.workspace_session_id.clone(),
             workspace_hash: self.workspace_hash.clone(),
             local_only: self.config.local_only,
+            consent_approved,
             trigger_preset: self.config.trigger_preset,
             active_uri: self.session.active_uri().cloned(),
             has_active_suggestion: self.cache.active().is_some(),

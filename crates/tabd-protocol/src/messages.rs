@@ -706,6 +706,7 @@ mod tests {
             session_id: "s1".into(),
             workspace_hash: "h1".into(),
             local_only: true,
+            consent_approved: true,
             trigger_preset: TriggerPreset::Balanced,
             active_uri: None,
             has_active_suggestion: false,
